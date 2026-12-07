@@ -41,7 +41,8 @@ export default class ExerciseBundles {
         .find((bundle) => bundle.exerciseBundle.id === element.id)?.exerciseBundle ?? {};
 
       this.exerciseBundles[element.id] = new ExerciseBundle(
-        { ...element,
+        {
+          ...element,
           dictionary: this.params.dictionary,
           globals: this.params.globals,
           jukebox: this.params.jukebox,
