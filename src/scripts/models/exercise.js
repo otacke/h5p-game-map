@@ -368,13 +368,6 @@ export default class Exercise {
     }
 
     this.instance.attach(H5P.jQuery(this.instanceWrapper));
-
-    if (this.instance?.libraryInfo.machineName === 'H5P.Audio') {
-      if (!!window.chrome) {
-        this.instance.audio.style.height = '54px';
-      }
-    }
-
     this.isAttached = true;
   }
 
