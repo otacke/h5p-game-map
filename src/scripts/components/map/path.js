@@ -1,3 +1,4 @@
+import { STAGE_STATES } from '@services/constants.js';
 import Util from '@services/util.js';
 import './path.scss';
 
@@ -16,12 +17,11 @@ export default class Path {
   constructor(params = {}) {
     this.params = Util.extend({
       visuals: {
-        pathWidth: '0.2'
+        pathWidth: '0.2',
       },
     }, params);
 
-    this.params.state = this.params.state ??
-      this.params.globals.get('states').open;
+    this.params.state = this.params.state ?? STAGE_STATES.OPEN;
 
     this.params.visuals.pathWidth = parseFloat(this.params.visuals.pathWidth);
 
@@ -105,9 +105,15 @@ export default class Path {
 
   /**
    * Show.
+   * @param {object} [params] Parameters.
+   * @param {boolean} [params.force] Show no matter what.
    */
-  show() {
+  show(params = {}) {
     if (!this.params.globals.get('params').visual.paths.displayPaths) {
+      return;
+    }
+
+    if (!this.isReachable() && !params.force) {
       return;
     }
 
@@ -126,6 +132,20 @@ export default class Path {
     this.dom.classList.add('display-none');
     this.dom.classList.add('transparent');
     this.isVisibleState = false;
+  }
+
+  /**
+   * Temporarily hide without changing state. Pair with endTemporaryHide().
+   */
+  hideTemporarily() {
+    this.dom.classList.add('hidden-temporarily');
+  }
+
+  /**
+   * End the temporary hide started by hideTemporarily().
+   */
+  endTemporaryHide() {
+    this.dom.classList.remove('hidden-temporarily');
   }
 
   /**
@@ -174,7 +194,7 @@ export default class Path {
       y: telemetry.y,
       length: telemetry.length,
       angle: telemetry.angle,
-      width: telemetry.width
+      width: telemetry.width,
     });
   }
 
@@ -197,17 +217,11 @@ export default class Path {
     const toX = this.params.telemetryTo.x;
     const toY = this.params.telemetryTo.y;
 
-    // eslint-disable-next-line no-magic-numbers
     const fromXPx = parseFloat(fromX) / 100 * params.mapSize.width;
-    // eslint-disable-next-line no-magic-numbers
     const fromYPx = parseFloat(fromY) / 100 * params.mapSize.height;
-    // eslint-disable-next-line no-magic-numbers
     const toXPx = parseFloat(toX) / 100 * params.mapSize.width;
-    // eslint-disable-next-line no-magic-numbers
     const toYPx = parseFloat(toY) / 100 * params.mapSize.height;
-    // eslint-disable-next-line no-magic-numbers
     const width = parseFloat(fromWidth) / 100 * params.mapSize.width;
-    // eslint-disable-next-line no-magic-numbers
     const height = parseFloat(fromHeight) / 100 * params.mapSize.height;
 
     const deltaXPx = fromXPx - toXPx;
@@ -221,13 +235,13 @@ export default class Path {
       // eslint-disable-next-line no-magic-numbers
       x: width / 2 * Math.cos(angle) * 100 / params.mapSize.width,
       // eslint-disable-next-line no-magic-numbers
-      y: height / 2 * Math.sin(angle) * 100 / params.mapSize.height
+      y: height / 2 * Math.sin(angle) * 100 / params.mapSize.height,
     };
 
     // Border width
     const strokeWidth = Math.min(
       Math.max(MIN_WIDTH_PX, width * this.params.visuals.pathWidth),
-      width * MAX_FACTOR
+      width * MAX_FACTOR,
     );
 
     // eslint-disable-next-line no-magic-numbers
@@ -245,7 +259,7 @@ export default class Path {
     // Good old Pythagoras
     const length = Math.sqrt(
       Math.abs(deltaXPx) * Math.abs(deltaXPx) +
-      Math.abs(deltaYPx) * Math.abs(deltaYPx)
+      Math.abs(deltaYPx) * Math.abs(deltaYPx),
     ) - width; // assuming circle for hotspot
 
     return { x, y, length, angle, width: strokeWidth };
@@ -259,9 +273,7 @@ export default class Path {
   reset(params = {}) {
     this.setReachable(true);
 
-    const state = params.isInitial ?
-      this.params.state :
-      this.params.globals.get('states').open;
+    const state = params.isInitial ? this.params.state : STAGE_STATES.OPEN;
 
     this.setState(state);
 
@@ -280,10 +292,8 @@ export default class Path {
    * @param {boolean} [params.force] If true, will set state unconditionally.
    */
   setState(state, params = {}) {
-    const states = this.params.globals.get('states');
-
     if (typeof state === 'string') {
-      state = Object.entries(states)
+      state = Object.entries(STAGE_STATES)
         .find((entry) => entry[0] === state)[1];
     }
 
@@ -294,24 +304,25 @@ export default class Path {
     let newState;
 
     if (params.force) {
-      newState = states[state];
+      newState = state;
     }
-    else if (state === states.open) {
-      newState = states.open;
+    else if (state === STAGE_STATES.OPEN) {
+      newState = STAGE_STATES.OPEN;
     }
-    else if (state === states.cleared) {
-      newState = states.cleared;
+    else if (state === STAGE_STATES.CLEARED) {
+      newState = STAGE_STATES.CLEARED;
     }
 
     if (!this.state || this.state !== newState) {
       this.state = newState;
 
-      for (const [key, value] of Object.entries(states)) {
+      for (const [key, value] of Object.entries(STAGE_STATES)) {
+        const className = `h5p-game-map-path-${key.toLowerCase()}`;
         if (value !== this.state) {
-          this.dom.classList.remove(`h5p-game-map-path-${key}`);
+          this.dom.classList.remove(className);
         }
         else {
-          this.dom.classList.add(`h5p-game-map-path-${key}`);
+          this.dom.classList.add(className);
         }
       }
     }

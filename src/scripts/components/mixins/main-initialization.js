@@ -1,18 +1,12 @@
-import Paths from '@models/paths.js';
-import Stages from '@models/stages.js';
 import StartScreen from '@components/media-screen/start-screen.js';
-import SpecialStage from '@components/map/stage/special-stage.js';
 import EndScreen from '@components/media-screen/end-screen.js';
-import Map from '@components/map/map.js';
 import Toolbar from '@components/toolbar/toolbar.js';
 import ExerciseBundles from '@models/exercise-bundles.js';
+import Maps from '@models/maps.js';
 import ConfirmationDialog from '@components/confirmation-dialog/confirmation-dialog.js';
 import ExerciseDialog from '@components/overlay-dialogs/exercise-dialog.js';
 import SettingsDialog from '@components/overlay-dialogs/settings-dialog.js';
-import { STAGE_TYPES } from '@components/map/stage/stage.js';
-
-/** @constant {number} MS_IN_S Milliseconds in a second. */
-const MS_IN_S = 1000;
+import { FOG_TYPES, MS_IN_S, ROAMING_TYPES, STAGE_STATES, STAGE_TYPES } from '@services/constants.js';
 
 /** @constant {number} DEFAULT_READ_DELAY_MS Delay before reading was triggered. */
 const DEFAULT_READ_DELAY_MS = 100;
@@ -84,18 +78,23 @@ export default class MainInitialization {
         introduction: globalParams.titleScreen.titleScreenIntroduction,
         medium: globalParams.titleScreen.titleScreenMedium,
         buttons: [
-          { id: 'start', text: this.params.dictionary.get('l10n.start') }
+          { id: 'start', text: this.params.dictionary.get('l10n.start') },
         ],
         a11y: {
-          screenOpened: this.params.dictionary.get('a11y.startScreenWasOpened')
-        }
+          screenOpened: this.params.dictionary.get('a11y.startScreenWasOpened'),
+        },
       }, {
         onButtonClicked: () => {
-          this.show({ focusButton: true, readOpened: true });
+          if (this.gameDone) {
+            this.showEndscreen();
+          }
+          else {
+            this.show({ focusButton: true, readOpened: true });
+          }
         },
         read: (text) => {
           this.params.globals.get('read')(text);
-        }
+        },
       });
       this.startScreen.hide();
       this.dom.append(this.startScreen.getDOM());
@@ -107,17 +106,15 @@ export default class MainInitialization {
         {
           id: 'show-solutions',
           text: this.params.dictionary.get('l10n.showSolutions'),
-          className: 'h5p-joubelui-button'
-        }
+        },
       );
     }
     if (globalParams.behaviour.enableRetry) {
       endscreenButtons.push(
         {
-          id: 'restart',
+          id: 'retry',
           text: this.params.dictionary.get('l10n.restart'),
-          className: 'h5p-joubelui-button'
-        }
+        },
       );
     }
 
@@ -127,18 +124,18 @@ export default class MainInitialization {
       contentId: this.params.globals.get('contentId'),
       buttons: endscreenButtons,
       a11y: {
-        screenOpened: this.params.dictionary.get('a11y.endScreenWasOpened')
-      }
+        screenOpened: this.params.dictionary.get('a11y.endScreenWasOpened'),
+      },
     }, {
       onButtonClicked: (id) => {
-        if (id === 'restart') {
+        if (id === 'retry') {
           this.callbacks.onRestarted();
         }
         else if (id === 'show-solutions') {
           this.showSolutions();
 
           this.params.globals.get('read')(
-            this.params.dictionary.get('a11y.mapSolutionsWasOpened')
+            this.params.dictionary.get('a11y.mapSolutionsWasOpened'),
           );
           window.setTimeout(() => {
             this.toolbar.focus();
@@ -147,7 +144,7 @@ export default class MainInitialization {
       },
       read: (text) => {
         this.params.globals.get('read')(text);
-      }
+      },
     });
     this.endScreen.hide();
     this.dom.append(this.endScreen.getDOM());
@@ -162,7 +159,7 @@ export default class MainInitialization {
       { id: 'timer' },
       { id: 'lives' },
       { id: 'stages', hasMaxValue: true },
-      { id: 'score', hasMaxValue: true }
+      { id: 'score', hasMaxValue: true },
     ];
 
     // Set up toolbar's buttons
@@ -174,19 +171,19 @@ export default class MainInitialization {
         type: 'toggle',
         a11y: {
           active: this.params.dictionary.get('a11y.buttonAudioActive'),
-          inactive: this.params.dictionary.get('a11y.buttonAudioInactive')
+          inactive: this.params.dictionary.get('a11y.buttonAudioInactive'),
         },
         onClick: (ignore, params) => {
           this.toggleAudio(params.active);
-        }
+        },
       });
 
       toolbarButtons.push({
         id: 'settings',
         type: 'toggle',
         a11y: {
-          active: this.params.dictionary.get('a11y.buttonSettingsActive'),
-          inactive: this.params.dictionary.get('a11y.buttonSettingsInactive')
+          active: this.params.dictionary.get('a11y.buttonSettings'),
+          inactive: this.params.dictionary.get('a11y.buttonSettings'),
         },
         onClick: (ignore, params) => {
           if (params.active) {
@@ -197,7 +194,7 @@ export default class MainInitialization {
             this.settingsDialog.hide();
             this.toolbar.enable();
           }
-        }
+        },
       });
     }
 
@@ -205,11 +202,11 @@ export default class MainInitialization {
       id: 'finish',
       type: 'pulse',
       a11y: {
-        active: this.params.dictionary.get('a11y.buttonFinish')
+        active: this.params.dictionary.get('a11y.buttonFinish'),
       },
       onClick: () => {
         this.showFinishConfirmation();
-      }
+      },
     });
 
     if (this.params.globals.get('isFullscreenSupported')) {
@@ -219,16 +216,16 @@ export default class MainInitialization {
         pulseStates: [
           {
             id: 'enter-fullscreen',
-            label: this.params.dictionary.get('a11y.enterFullscreen')
+            label: this.params.dictionary.get('a11y.enterFullscreen'),
           },
           {
             id: 'exit-fullscreen',
-            label: this.params.dictionary.get('a11y.exitFullscreen')
-          }
+            label: this.params.dictionary.get('a11y.exitFullscreen'),
+          },
         ],
         onClick: () => {
           this.callbacks.onFullscreenClicked();
-        }
+        },
       });
     }
 
@@ -238,29 +235,27 @@ export default class MainInitialization {
       ...(globalParams.headline && { headline: globalParams.headline }),
       buttons: toolbarButtons,
       statusContainers: toolbarStatusContainers,
-      useAnimation: globalParams.visual.misc.useAnimation
+      useAnimation: globalParams.visual.misc.useAnimation,
     });
     this.contentDOM.append(this.toolbar.getDOM());
 
-    // Map incl. models
-    let backgroundImage;
-    if (globalParams?.gamemapSteps?.backgroundImageSettings?.backgroundImage) {
-      backgroundImage = H5P.getPath(
-        globalParams.gamemapSteps.backgroundImageSettings.backgroundImage.path ?? '',
-        this.params.globals.get('contentId')
-      );
-    }
-
-    // Stages
-    this.stages = new Stages(
+    this.maps = new Maps(
       {
         dictionary: this.params.dictionary,
         globals: this.params.globals,
         jukebox: this.params.jukebox,
-        elements: globalParams.gamemapSteps.gamemap.elements,
-        visuals: globalParams.visual.stages
+        gamemaps: globalParams.gamemaps,
       },
       {
+        onImageLoaded: () => {
+          // Resize when image is loaded
+          this.params.globals.get('resize')();
+
+          // Resize when image resize is done
+          window.requestAnimationFrame(() => {
+            this.params.globals.get('resize')();
+          });
+        },
         onStageClicked: (id, state) => {
           this.handleStageClicked(id, state);
         },
@@ -283,60 +278,48 @@ export default class MainInitialization {
           return this.getScore();
         },
         getStageScore: (id) => {
-          const stage = this.stages.getStage(id);
-          if (!stage || stage instanceof SpecialStage) {
+          const stageType = this.maps.getStageType(id);
+          if (stageType === STAGE_TYPES.SPECIAL_STAGE) {
             return 0;
           }
 
-          return this.exerciseBundles.getExerciseBundle(id)?.getScore() ?? 0;
+          return this.exerciseBundles.getExerciseBundle(id)?.getWeightedScore() ?? 0;
         },
-        getExerciseState: (id) => {
-          const stage = this.stages.getStage(id);
-          if (!stage) {
+        getStageScorePercentage: (id) => {
+          const stageType = this.maps.getStageType(id);
+          if (stageType === STAGE_TYPES.SPECIAL_STAGE) {
             return 0;
           }
-          else if (stage instanceof SpecialStage) {
-            return stage.getState();
+
+          const score = this.exerciseBundles.getExerciseBundle(id)?.getWeightedScore() ?? 0;
+          const maxScore = this.exerciseBundles.getExerciseBundle(id)?.getWeightedMaxScore() ?? 0;
+          if (maxScore === 0) {
+            return 0;
+          }
+
+          return (score / maxScore) * 100;
+        },
+        getExerciseState: (id) => {
+          const stageType = this.maps.getStageType(id);
+          if (stageType === undefined) {
+            return 0;
+          }
+          else if (stageType === STAGE_TYPES.SPECIAL_STAGE) {
+            return this.maps.getStageState(id);
           }
 
           return this.exerciseBundles.getExerciseBundle(id)?.getState() ?? 0;
-        }
-      }
-    );
-
-    // Paths
-    this.paths = new Paths(
-      {
-        globals: this.params.globals,
-        elements: globalParams.gamemapSteps.gamemap.elements,
-        paths: globalParams.gamemapSteps.gamemap.paths,
-        visuals: globalParams.visual.paths.style
-      }
-    );
-
-    // Map
-    this.map = new Map(
-      {
-        dictionary: this.params.dictionary,
-        globals: this.params.globals,
-        backgroundImage: backgroundImage,
-        backgroundColor: globalParams?.gamemapSteps?.backgroundImageSettings?.backgroundColor,
-        paths: this.paths,
-        stages: this.stages
+        },
       },
-      {
-        onImageLoaded: () => {
-          // Resize when image is loaded
-          this.params.globals.get('resize')();
-
-          // Resize when image resize is done
-          window.requestAnimationFrame(() => {
-            this.params.globals.get('resize')();
-          });
-        }
-      }
     );
-    this.contentDOM.append(this.map.getDOM());
+
+    this.mapsContainer = document.createElement('div');
+    this.mapsContainer.classList.add('h5p-game-map-maps-container');
+    this.contentDOM.append(this.mapsContainer);
+
+    this.maps.getDOMs().forEach((dom) => {
+      this.mapsContainer.append(dom);
+    });
 
     // Exercise bundles
     this.exerciseBundles = new ExerciseBundles(
@@ -344,7 +327,7 @@ export default class MainInitialization {
         dictionary: this.params.dictionary,
         globals: this.params.globals,
         jukebox: this.params.jukebox,
-        elements: globalParams.gamemapSteps.gamemap.elements
+        elements: globalParams.gamemaps.flatMap((gamemap) => gamemap.elements ?? []),
       },
       {
         onStateChanged: (id, state) => {
@@ -367,8 +350,8 @@ export default class MainInitialization {
         },
         onBundleInitialized: (id, params) => {
           this.handleExerciseBundleInitialized(id, params);
-        }
-      }
+        },
+      },
     );
 
     this.exerciseScreen = new ExerciseDialog(
@@ -386,16 +369,16 @@ export default class MainInitialization {
         },
         onCloseAnimationEnded: () => {
           this.handleExerciseScreenCloseAnimationEnded();
-        }
-      }
+        },
+      },
     );
     this.exerciseScreen.hide();
     this.toolbar.enable();
-    this.map.getDOM().append(this.exerciseScreen.getDOM());
+    this.mapsContainer.append(this.exerciseScreen.getDOM());
 
     // Confirmation Dialog
     this.confirmationDialog = new ConfirmationDialog({
-      globals: this.params.globals
+      globals: this.params.globals,
     });
 
     /*
@@ -412,8 +395,8 @@ export default class MainInitialization {
         cssMainSelector: 'settings',
         values: {
           volumeMusic: this.params.jukebox.getVolumeGroup('background'),
-          volumeSFX: this.params.jukebox.getVolumeGroup('default')
-        }
+          volumeSFX: this.params.jukebox.getVolumeGroup('default'),
+        },
       },
       {
         onClosed: () => {
@@ -424,8 +407,8 @@ export default class MainInitialization {
         },
         onValueChanged: (id, value) => {
           this.handleSettingsDialogValueChanged(id, value);
-        }
-      }
+        },
+      },
     );
     this.settingsDialog.hide();
     this.dom.append(this.settingsDialog.getDOM());
@@ -435,19 +418,28 @@ export default class MainInitialization {
    * Handle visibility change.
    */
   startVisibilityObserver() {
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        this.unmuteWhenVisible =
-          !this.params.jukebox.isMuted('backgroundMusic');
-        this.params.jukebox.muteAll();
+    this.handleVisibilityChange = this.handleVisibilityChange.bind(this);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
+  }
+
+  /**
+   * Handle visibility change.
+   */
+  handleVisibilityChange() {
+    const currentMapIndex = this.maps.getCurrentIndex();
+    const backgroundMusicKey = this.getBackgroundMusicKey(currentMapIndex);
+
+    if (document.hidden) {
+      this.unmuteWhenVisible =
+        !this.params.jukebox.isMuted('backgroundMusicKey');
+      this.params.jukebox.muteAll();
+    }
+    else {
+      if (this.unmuteWhenVisible === true) {
+        this.params.jukebox.unmuteAll();
+        this.params.jukebox.play('backgroundMusicKey');
       }
-      else {
-        if (this.unmuteWhenVisible === true) {
-          this.params.jukebox.unmuteAll();
-          this.params.jukebox.play('backgroundMusic');
-        }
-      }
-    });
+    }
   }
 
   /**
@@ -461,7 +453,7 @@ export default class MainInitialization {
     this.toolbar.toggleHintFinishButton(false);
     this.toolbar.toggleHintTimer(false);
 
-    this.stages.updateScoreStar('*', 0);
+    this.maps.updateStageScoreStar('*', 0);
 
     this.params.jukebox.muteAll();
     this.stageAttentionSeekerTimeout = null;
@@ -485,17 +477,22 @@ export default class MainInitialization {
       this.resetTimer(this.params.globals.get('params').behaviour.timeLimitGlobal * MS_IN_S);
     }
 
+    if (params.isInitial && typeof previousState.currentMapIndex === 'number') {
+      this.startMapIndex = previousState.currentMapIndex;
+    }
+    else {
+      this.startMapIndex = 0;
+    }
+
     if (this.livesLeft === 0) {
-      this.stages.forEach((stage) => {
-        stage.setState('sealed');
-      });
+      this.maps.updateStageState('*', STAGE_STATES.SEALED);
     }
 
     this.gameDone = params.isInitial ?
       previousState.gameDone ?? false :
       false;
 
-    this.stages.togglePlayfulness(true);
+    this.maps.toggleStagesPlayfulness(true);
 
     this.stagesGameOverState = [];
 
@@ -515,76 +512,81 @@ export default class MainInitialization {
 
     this.toolbar.toggleSolutionMode(false);
 
-    this.paths.reset({ isInitial: params.isInitial });
-    this.stages.reset({ isInitial: params.isInitial });
+    this.maps.reset({
+      paths: { isInitial: params.isInitial },
+      stages: { isInitial: params.isInitial },
+    });
+
     this.exerciseBundles.resetAll({ isInitial: params.isInitial });
 
     // Show everything if fog is deactivated
-    if (globalParams.behaviour.map.fog === 'all') {
-      this.stages.forEach((stage) => {
-        stage.show();
-      });
-      this.paths.forEach((path) => {
-        path.show();
-      });
+    if (globalParams.behaviour.map.fog === FOG_TYPES.ALL) {
+      this.maps.showStages();
+      this.maps.showPaths();
     }
 
     // Set start state stages
-    if (globalParams.behaviour.map.roaming === 'free') {
-      this.stages.forEach((stage) => {
-        if (stage.passesRestrictions()) {
-          stage.setState('open');
-        }
-      });
-      this.paths.forEach((path) => {
-        path.show();
-      });
+    if (globalParams.behaviour.map.roaming === ROAMING_TYPES.FREE) {
+      this.maps.openStagesIfPassingRestrictions();
+
+      this.maps.showPaths();
     }
 
-    const reachableStageIds = this.stages.setStartStages();
-
-    this.stages.updateReachability(reachableStageIds);
-    this.paths.updateReachability(reachableStageIds);
+    const reachableStageIds = this.maps.setStartStages();
     this.exerciseBundles.updateReachability(reachableStageIds);
+
+    this.maps.drawAllAvailablePaths();
 
     // Initialize lives
     this.toolbar.setStatusContainerStatus(
-      'lives', { value: this.livesLeft }
+      'lives',
+      {
+        value: this.livesLeft,
+        ariaText: this.params.dictionary.get('a11y.statusContainerLives').replace('@lives', this.livesLeft),
+      },
     );
 
-    const states = [
-      this.params.globals.get('states').completed,
-      this.params.globals.get('states').cleared
-    ];
-
-    const stageTypes = [STAGE_TYPES.stage];
+    const states = [STAGE_STATES.COMPLETED, STAGE_STATES.CLEARED];
+    const stageTypes = [STAGE_TYPES.STAGE];
 
     const filterExercisesOnly = {
-      type: stageTypes
+      type: stageTypes,
     };
 
     // Initialize stage counter
     const filterExercisesDone = {
       state: states,
-      type: stageTypes
+      type: stageTypes,
     };
+
+    const stagesCount = this.maps.getStagesCount({ filters: filterExercisesDone });
+    const maxStagesCount = this.maps.getStagesCount({ filters: filterExercisesOnly });
+    let ariaText = this.params.dictionary.get('a11y.statusContainerStages')
+      .replace('@stages', stagesCount)
+      .replace('@total', maxStagesCount);
 
     // Initialize stages
     this.toolbar.setStatusContainerStatus(
-      'stages',
-      {
-        value: this.stages.getCount({ filters: filterExercisesDone }),
-        maxValue: this.stages.getCount({ filters: filterExercisesOnly })
-      }
+      'stages', {
+        value: stagesCount,
+        maxValue: maxStagesCount,
+        ariaText: ariaText,
+      },
     );
 
-    // Initialize score
+    const score = Math.round(this.getScore());
+    const maxScore = Math.round(this.getMaxScore());
+    ariaText = this.params.dictionary.get('a11y.statusContainerScore')
+      .replace('@score', score)
+      .replace('@total', maxScore);
+
     this.toolbar.setStatusContainerStatus(
       'score',
       {
-        value: this.getScore(),
-        maxValue: this.getMaxScore()
-      }
+        value: score,
+        maxValue: maxScore,
+        ariaText: ariaText,
+      },
     );
 
     if (this.getScore() >= this.getMaxScore()) {
@@ -600,6 +602,14 @@ export default class MainInitialization {
       this.params.jukebox.play('backgroundMusic');
     }
 
-    this.stages.updateStatePerRestrictions();
+
+    this.maps.updateStagesStatePerRestrictions();
+
+    if (this.getMaxScore() > 0) {
+      this.toolbar.showStatusContainer('score');
+    }
+    else {
+      this.toolbar.hideStatusContainer('score');
+    }
   }
 }

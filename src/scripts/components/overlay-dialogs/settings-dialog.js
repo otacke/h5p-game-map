@@ -38,14 +38,18 @@ export default class SettingsDialog extends OverlayDialog {
     const volumeMusicSlider = new Slider(
       {
         ariaLabel: this.params.dictionary.get('l10n.volumeMusic'),
-        value: this.params.values.volumeMusic
+        value: this.params.values.volumeMusic,
       },
       {
         onSeeked: (value) => {
           this.callbacks.onValueChanged('volumeMusic', value);
-        }
-      }
+        },
+      },
     );
+    if (this.params.values.volumeMusic === undefined) {
+      volumeMusicSlider.disable();
+    }
+
     volumeMusic.append(volumeMusicSlider.getDOM());
 
     // Volume SFX
@@ -61,14 +65,18 @@ export default class SettingsDialog extends OverlayDialog {
     const volumeSFXSlider = new Slider(
       {
         ariaLabel: this.params.dictionary.get('l10n.volumeSFX'),
-        value: this.params.values.volumeSFX
+        value: this.params.values.volumeSFX,
       },
       {
         onSeeked: (value) => {
           this.callbacks.onValueChanged('volumeSFX', value);
-        }
-      }
+        },
+      },
     );
+    if (this.params.values.volumeSFX === undefined) {
+      volumeSFXSlider.disable();
+    }
+
     volumeSFX.append(volumeSFXSlider.getDOM());
 
     this.setContent(settingsWrapperDOM);

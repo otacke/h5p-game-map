@@ -1,20 +1,20 @@
-/** @constant {number} MINIMUM_TIMER_INTERVAL_MS Minimum timer interval. */
-const MINIMUM_TIMER_INTERVAL_MS = 50;
-
-/** @constant {number} DEFAULT_TIMER_INTERVAL_MS Default timer interval. */
-const DEFAULT_TIMER_INTERVAL_MS = 100;
-
 /** @constant {number} DEFAULT_FADE_TIME_MS Default fade time. */
 const DEFAULT_FADE_TIME_MS = 1000;
 
 /** @constant {object} STATES Stated of audios in jukebox. */
-export const STATES = {
-  buffering: 0,
-  stopped: 1,
-  queued: 2,
-  playing: 3,
-  paused: 4
-};
+export const STATES = Object.freeze({
+  BUFFERING: 0,
+  STOPPED: 1,
+  QUEUED: 2,
+  PLAYING: 3,
+  PAUSED: 4,
+});
+
+/** @constant {object} FADE_TYPES Types of fade effects. */
+export const FADE_TYPES = Object.freeze({
+  IN: 'in',
+  OUT: 'out',
+});
 
 /* Service to handle sounds via WebAudio */
 export default class Jukebox {
@@ -38,11 +38,11 @@ export default class Jukebox {
 
       if (this.queued.includes(event.detail.id)) {
         this.removeFromQueue(event.detail.id);
-        this.play();
+        this.play(event.detail.id);
       }
     });
 
-    this.audios = {}; // Key based audio storage.
+    this.audios = new Map(); // Key based audio storage.
     this.queued = []; // Ids of queued audios.
 
     // webkit prefix still required for older iOS versions.
@@ -68,7 +68,7 @@ export default class Jukebox {
       this.add({
         id: key,
         src: params[key].src,
-        options: params[key].options ?? {}
+        options: params[key].options ?? {},
       });
     }
   }
@@ -88,12 +88,16 @@ export default class Jukebox {
       return;
     }
 
-    this.audios[params.id] = {
+    if (!params.id || !params.src) {
+      return;
+    }
+
+    this.audios.set(params.id, {
       loop: params.options.loop || false,
       isMuted: params.options.muted || false,
       volume: 100,
-      groupId: params.options.groupId || 'default'
-    };
+      groupId: params.options.groupId || 'default',
+    });
 
     this.bufferSound({ id: params.id, url: params.src });
   }
@@ -104,11 +108,7 @@ export default class Jukebox {
    * @returns {number|undefined} State id.
    */
   getState(id) {
-    if (!this.audios[id]) {
-      return;
-    }
-
-    return this.audios[id].state;
+    return this.audios.get(id)?.state;
   }
 
   /**
@@ -121,20 +121,18 @@ export default class Jukebox {
       newState = STATES[newState];
     }
 
-    if (
-      typeof newState !== 'number' ||
-      Object.values(STATES).indexOf(newState) === -1
-    ) {
+    if (!Number.isInteger(newState) || !Object.values(STATES).includes(newState)) {
       return; // Not a valid state
     }
 
-    if (!this.audios[id] || this.audios[id].state === newState) {
+    const audio = this.audios.get(id);
+    if (!audio || audio.state === newState) {
       return; // Same state or no audio
     }
 
-    this.audios[id].state = newState;
+    audio.state = newState;
     this.dispatcher.dispatchEvent(
-      new CustomEvent('stateChanged', { detail: { id: id, state: newState } })
+      new CustomEvent('stateChanged', { detail: { id: id, state: newState } }),
     );
   }
 
@@ -145,12 +143,12 @@ export default class Jukebox {
    * @param {object} params.buffer Audio buffer.
    */
   setAudioBuffer(params = {}) {
-    if (!this.audios[params.id]) {
+    if (!this.has(params.id)) {
       return;
     }
 
-    this.audios[params.id].buffer = params.buffer;
-    this.setState(params.id, STATES.stopped);
+    this.audios.get(params.id).buffer = params.buffer;
+    this.setState(params.id, STATES.STOPPED);
   }
 
   /**
@@ -159,27 +157,61 @@ export default class Jukebox {
    * @param {string} params.id Id of audio.
    * @param {string} params.url URL of audio to buffer.
    */
-  bufferSound(params = {}) {
-    if (!this.audios[params.id]) {
+  async bufferSound(params = {}) {
+    const { id, url } = params || {};
+
+    if (!this.has(id)) {
       return;
     }
 
-    this.setState(params.id, STATES.buffering);
+    const audio = this.audios.get(id);
+    if (audio.isLoading) {
+      return; // Already loading
+    }
 
-    var request = new XMLHttpRequest();
-    request.open('GET', params.url, true);
-    request.responseType = 'arraybuffer';
+    this.setState(id, STATES.BUFFERING);
+    audio.isLoading = true;
 
-    // Decode asynchronously
-    request.onload = () => {
-      this.audioContext.decodeAudioData(request.response, (buffer) => {
-        const event = new CustomEvent(
-          'bufferloaded', { detail: { id: params.id, buffer: buffer } }
-        );
-        this.dispatcher.dispatchEvent(event);
-      });
-    };
-    request.send();
+    try {
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      }
+
+      const arrayBuffer = await response.arrayBuffer();
+
+      // Safari-compatible decode fallback (promise or callback form)
+      const decode = this.audioContext.decodeAudioData.bind(this.audioContext);
+      const buffer = decode.length === 1 ?
+        await decode(arrayBuffer) :
+        await new Promise((resolve, reject) => decode(arrayBuffer, resolve, reject));
+
+      this.dispatcher.dispatchEvent(
+        new CustomEvent('bufferloaded', { detail: { id: id, buffer: buffer } }),
+      );
+    }
+    catch (error) {
+      this.handleRequestError(id, `Failed to load audio ${id}: ${error.message}`);
+    }
+    finally {
+      if (this.has(id)) {
+        this.audios.get(id).isLoading = false;
+      }
+    }
+  }
+
+  /**
+   * Handle request errors.
+   * @param {string} id Id of audio to handle errors for.
+   * @param {string} errorMessage Error message.
+   */
+  handleRequestError(id, errorMessage) {
+    const audio = this.audios.get(id);
+    if (audio) {
+      audio.isLoading = false;
+    }
+    this.setState(id, STATES.STOPPED);
+    console.error(errorMessage);
   }
 
   /**
@@ -188,28 +220,43 @@ export default class Jukebox {
    * @returns {boolean} True, if audio could be played. Else false.
    */
   play(id) {
-    if (!this.audios[id]) {
+    if (!this.has(id)) {
       return false;
     }
 
-    if (this.audios[id].isMuted) {
+    const audio = this.audios.get(id);
+
+    if (audio.isMuted) {
       return false; // Muted
     }
 
-    if (this.getState(id) === STATES.playing) {
+    if (this.getState(id) === STATES.PLAYING) {
       return false; // Already playing
     }
 
     if (this.audioContext.state === 'suspended') {
+      // Only resume once; retrying unconditionally loops forever when context resolves while still suspended
+      if (!this.isResuming) {
+        this.isResuming = true;
+        this.audioContext.resume().then(() => {
+          this.isResuming = false;
+          // Retry only if the context actually started and still exists.
+          if (this.audioContext?.state === 'running') {
+            this.play(id);
+          }
+        }).catch((error) => {
+          this.isResuming = false;
+          console.warn('Failed to resume audio context:', error);
+        });
+      }
+
       return false;
     }
 
-    if (this.getState(id) === STATES.buffering) {
+    if (this.getState(id) === STATES.BUFFERING) {
       this.addToQueue(id);
       return false;
     }
-
-    const audio = this.audios[id];
 
     const source = this.audioContext.createBufferSource();
     source.buffer = audio.buffer;
@@ -219,14 +266,13 @@ export default class Jukebox {
     source
       .connect(gainNode)
       .connect(this.audioContext.destination);
-    this.audios[id].gainNode = gainNode;
+    audio.gainNode = gainNode;
 
     // Set volume
-    // eslint-disable-next-line no-magic-numbers
     gainNode.gain.value = audio.volume / 100;
 
     // Set loop if necessary
-    source.loop = this.audios[id].loop;
+    source.loop = audio.loop;
 
     audio.source = source;
 
@@ -235,7 +281,7 @@ export default class Jukebox {
     };
 
     audio.source.start();
-    this.setState(id, STATES.playing);
+    this.setState(id, STATES.PLAYING);
 
     return true;
   }
@@ -263,18 +309,34 @@ export default class Jukebox {
    * @param {string} id Id of audio to stop.
    */
   stop(id) {
-    if (!this.audios[id]) {
+    if (!this.has(id)) {
       return;
     }
 
     this.removeFromQueue(id);
 
-    if (this.getState(id) !== STATES.playing) {
+    if (this.getState(id) !== STATES.PLAYING) {
       return;
     }
 
-    this.audios[id].source?.stop();
-    this.setState(id, STATES.stopped);
+    const audio = this.audios.get(id);
+    const { source, gainNode } = audio;
+
+    if (source) {
+      source.onended = null; // Prevent calling stop again on ended
+      try {
+        source.stop();
+      }
+      catch (error) {}
+      source.disconnect();
+    }
+
+    gainNode?.disconnect();
+
+    audio.gainNode = null;
+    audio.source = null;
+
+    this.setState(id, STATES.STOPPED);
   }
 
   /**
@@ -286,8 +348,8 @@ export default class Jukebox {
       return;
     }
 
-    for (const id in this.audios) {
-      if (this.audios[id].groupId === groupId) {
+    for (const [id, audio] of this.audios) {
+      if (audio.groupId === groupId) {
         this.stop(id);
       }
     }
@@ -297,7 +359,7 @@ export default class Jukebox {
    * Stop all audios.
    */
   stopAll() {
-    for (const id in this.audios) {
+    for (const id of this.audios.keys()) {
       this.stop(id);
     }
   }
@@ -308,11 +370,11 @@ export default class Jukebox {
    * @returns {boolean} True, if audio is playing. Else false.
    */
   isPlaying(id) {
-    if (!this.audios[id]) {
+    if (!this.has(id)) {
       return false;
     }
 
-    return this.getState(id) === STATES.playing;
+    return this.getState(id) === STATES.PLAYING;
   }
 
   /**
@@ -320,81 +382,37 @@ export default class Jukebox {
    * @param {string} id Id of audio to fade.
    * @param {object} [params] Parameters.
    * @param {string} params.type `in` to fade in, `out` to fade out.
-   * @param {number} [params.time] Time for fading.
-   * @param {number} [params.interval] Interval for fading update.
+   * @param {number} [params.time] Time for fading in milliseconds.
    */
   fade(id, params = {}) {
-    if (!this.audios[id] || this.audios[id].isMuted) {
-      return; // Nothing to do here
-    }
-
-    if (params.type !== 'in' && params.type !== 'out') {
-      return; // Missing required value
-    }
-
-    // Clear previous fade timeout
-    window.clearTimeout(this.audios[id].fadeTimeout);
-    if (
-      params.type === 'out' && this.audios[id].gainNode.gain.value === 0 ||
-      // eslint-disable-next-line no-magic-numbers
-      params.type === 'in' && this.audios[id].gainNode.gain.value >= this.audios[id].volume / 100
-    ) {
-      return; // Done
-    }
-
-    // Sanitize time
-    if (typeof params.time !== 'number') {
-      params.time = DEFAULT_FADE_TIME_MS;
-    }
-    params.time = Math.max(DEFAULT_TIMER_INTERVAL_MS, params.time);
-
-    // Sanitize interval
-    if (typeof params.interval !== 'number') {
-      params.interval = DEFAULT_TIMER_INTERVAL_MS;
-    }
-    params.interval = Math.max(MINIMUM_TIMER_INTERVAL_MS, params.interval);
-
-    // Set gain delta for each interval
-    if (typeof params.gainDelta !== 'number' || params.gainDelta <= 0) {
-      if (params.type === 'in') {
-        params.gainDelta = (1 - this.audios[id].gainNode.gain.value) /
-        (params.time / params.interval);
-      }
-      else {
-        params.gainDelta = this.audios[id].gainNode.gain.value /
-        (params.time / params.interval);
-      }
-    }
-
-    // End with clean gain values
-    if (params.time <= 0) {
-      this.audios[id].gainNode.gain.value = (params.type === 'in') ?
-        1 :
-        0;
-
+    const audio = this.audios.get(id);
+    if (!audio || audio.isMuted) {
       return;
     }
 
-    // Update gain
-    if (params.type === 'in') {
-      this.audios[id].gainNode.gain.value =
-        Math.min(1, this.audios[id].gainNode.gain.value += params.gainDelta);
-    }
-    else {
-      this.audios[id].gainNode.gain.value =
-      Math.max(0, this.audios[id].gainNode.gain.value -= params.gainDelta);
+    if (params.type !== FADE_TYPES.IN && params.type !== FADE_TYPES.OUT) {
+      return;
     }
 
-    this.audios[id].fadeTimeout = window.setTimeout(() => {
-      this.fade(
-        id,
-        {
-          time: params.time - params.interval,
-          gainDelta: params.gainDelta,
-          type: params.type
-        }
-      );
-    }, params.interval);
+    const gainNode = audio.gainNode;
+    if (!gainNode) {
+      return;
+    }
+
+    // Sanitize time
+    const fadeTime = (typeof params.time === 'number' && params.time > 0) ?
+      // eslint-disable-next-line no-magic-numbers
+      params.time / 1000 :
+      // eslint-disable-next-line no-magic-numbers
+      DEFAULT_FADE_TIME_MS / 1000;
+
+    const targetGain = (params.type === FADE_TYPES.IN) ? audio.volume / 100 : 0;
+    const currentTime = this.audioContext.currentTime;
+
+    gainNode.gain.cancelScheduledValues(currentTime);
+    gainNode.gain.setValueAtTime(gainNode.gain.value, currentTime);
+
+    gainNode.gain.linearRampToValueAtTime(targetGain, currentTime + fadeTime);
   }
 
   /**
@@ -403,11 +421,7 @@ export default class Jukebox {
    * @returns {HTMLElement|undefined} Audio element.
    */
   getDOM(id) {
-    if (!this.audios[id]) {
-      return;
-    }
-
-    return this.audios[id].dom;
+    return this.audios.get(id)?.dom;
   }
 
   /**
@@ -415,36 +429,36 @@ export default class Jukebox {
    * @returns {string[]} Audio ids.
    */
   getAudioIds() {
-    return Object.keys(this.audios);
+    return [...this.audios.keys()];
   }
 
   /**
    * Mute all audios.
    */
   muteAll() {
-    for (const id in this.audios) {
+    for (const id of this.audios.keys()) {
       this.mute(id);
     }
   }
 
   /**
-   * Unmute.
+   * Mute.
    * @param {string} id Id of sound to unmute.
    */
   mute(id) {
-    if (!this.audios[id]) {
+    if (!this.has(id)) {
       return;
     }
 
     this.stop(id);
-    this.audios[id].isMuted = true;
+    this.audios.get(id).isMuted = true;
   }
 
   /**
    * Unmute all audios.
    */
   unmuteAll() {
-    for (const id in this.audios) {
+    for (const id of this.audios.keys()) {
       this.unmute(id);
     }
   }
@@ -454,11 +468,11 @@ export default class Jukebox {
    * @param {string} id Id of sound to unmute.
    */
   unmute(id) {
-    if (!this.audios[id]) {
+    if (!this.has(id)) {
       return;
     }
 
-    this.audios[id].isMuted = false;
+    this.audios.get(id).isMuted = false;
   }
 
   /**
@@ -467,11 +481,7 @@ export default class Jukebox {
    * @returns {boolean} True, if audio is muted. Else false.
    */
   isMuted(id) {
-    if (!this.audios[id]) {
-      return false;
-    }
-
-    return this.audios[id].isMuted;
+    return this.audios.get(id)?.isMuted || false;
   }
 
   /**
@@ -480,11 +490,7 @@ export default class Jukebox {
    * @returns {number|undefined} Volume [0, 100] or undefined.
    */
   getVolume(id) {
-    if (!this.audios[id]) {
-      return;
-    }
-
-    return this.audios[id].volume;
+    return this.audios.get(id)?.volume;
   }
 
   /**
@@ -493,8 +499,8 @@ export default class Jukebox {
    * @returns {number|undefined} Volume [0, 100] or undefined.
    */
   getVolumeGroup(groupId) {
-    for (const id in this.audios) {
-      if (this.audios[id].groupId === groupId) {
+    for (const [id, audio] of this.audios) {
+      if (audio.groupId === groupId) {
         return this.getVolume(id);
       }
     }
@@ -506,17 +512,16 @@ export default class Jukebox {
    * @param {number} volume Volume [0, 100].
    */
   setVolume(id, volume = 100) {
-    if (!this.audios[id]) {
+    if (!this.has(id)) {
       return;
     }
 
-    // eslint-disable-next-line no-magic-numbers
     volume = Math.max(0, Math.min(volume, 100));
 
-    this.audios[id].volume = volume;
-    if (this.audios[id].gainNode) {
-      // eslint-disable-next-line no-magic-numbers
-      this.audios[id].gainNode.gain.value = volume / 100;
+    const audio = this.audios.get(id);
+    audio.volume = volume;
+    if (audio.gainNode) {
+      audio.gainNode.gain.value = volume / 100;
     }
   }
 
@@ -526,8 +531,8 @@ export default class Jukebox {
    * @param {number} volume Volume [0, 100].
    */
   setVolumeGroup(groupId, volume) {
-    for (const id in this.audios) {
-      if (this.audios[id].groupId === groupId) {
+    for (const [id, audio] of this.audios) {
+      if (audio.groupId === groupId) {
         this.setVolume(id, volume);
       }
     }
@@ -538,8 +543,32 @@ export default class Jukebox {
    * @param {number} volume Volume [0, 100].
    */
   setVolumeAll(volume) {
-    for (const id in this.audios) {
+    for (const id of this.audios.keys()) {
       this.setVolume(id, volume);
     }
+  }
+
+  /**
+   * Determine whether jukebox has music with id.
+   * @param {string} id Id to check for.
+   * @returns {boolean} True if jukeboy has music with id, else false.
+   */
+  has(id) {
+    return this.audios.has(id);
+  }
+
+  /**
+   * Destroy jukebox and release its audio resources.
+   */
+  destroy() {
+    this.stopAll();
+    this.audios.clear();
+    this.queued = [];
+    this.isResuming = false;
+
+    if (this.audioContext && this.audioContext.state !== 'closed') {
+      this.audioContext.close?.()?.catch?.(() => {});
+    }
+    this.audioContext = null;
   }
 }

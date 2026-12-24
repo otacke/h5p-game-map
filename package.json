@@ -1,6 +1,5 @@
 {
   "name": "h5p-game-map",
-  "version": "1.5.7",
   "description": "Let your students choose their exercises on a game map.",
   "private": true,
   "scripts": {
@@ -22,28 +21,29 @@
   "license": "MIT",
   "type": "module",
   "devDependencies": {
-    "@babel/core": "^7.28.3",
-    "@babel/preset-env": "^7.28.3",
-    "@playwright/test": "^1.55.0",
-    "babel-loader": "^10.0.0",
-    "css-loader": "^7.1.2",
+    "@babel/core": "^8.1.5",
+    "@babel/preset-env": "^8.1.5",
+    "@playwright/test": "^1.65.2",
+    "babel-loader": "^10.1.1",
+    "css-loader": "^7.1.5",
     "eslint-config-snordian-h5p": "github:otacke/eslint-config-snordian-h5p",
     "json-minify": "^1.0.0",
-    "mini-css-extract-plugin": "^2.9.4",
-    "playwright": "^1.55.0",
+    "mini-css-extract-plugin": "^2.10.2",
+    "playwright": "^1.65.2",
     "regenerator-runtime": "^0.14.1",
     "resolve-url-loader": "^5.0.0",
-    "sass": "^1.90.0",
-    "sass-loader": "^16.0.5",
-    "stylelint": "^16.23.1",
-    "stylelint-config-recommended": "^17.0.0",
-    "stylelint-config-recommended-scss": "^16.0.0",
-    "webpack": "^5.101.3",
-    "webpack-cli": "^6.0.1"
+    "sass": "^1.108.2",
+    "sass-loader": "^17.1.1",
+    "stylelint": "^18.2.0",
+    "stylelint-config-recommended": "^19.1.0",
+    "stylelint-config-recommended-scss": "^18.0.0",
+    "terser-webpack-plugin": "^5.6.1",
+    "webpack": "^5.113.0",
+    "webpack-cli": "^7.3.1"
   },
   "dependencies": {
-    "color": "^5.0.0",
-    "he": "^1.2.0"
+    "color": "^5.0.3",
+    "he": "^2.0.0"
   },
   "browserslist": "> 0.5%, last 3 versions, Firefox ESR, not dead"
 }

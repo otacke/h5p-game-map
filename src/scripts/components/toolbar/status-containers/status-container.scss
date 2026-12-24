@@ -8,13 +8,13 @@
   // Workaround for iOS < 14.5 which doesn't support gap for flexbox
   @supports (-webkit-touch-callout: none) and (not (translate: none)) {
     &:not(:last-child) {
-      margin-right: 1.25rem;
+      margin-right: calc(1.25 * var(--h5p-theme-spacing-s));
     }
   }
 
   &::before {
-    color: #1768C4;
-    margin-right: 0.5rem;
+    color: var(--h5p-theme-main-cta-base);
+    margin-right: var(--h5p-theme-spacing-xxs);
   }
 
   &.display-none {
@@ -28,19 +28,33 @@
   }
 
   .status-container-values {
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: row;
-    font-weight: bold;
-    justify-content: center;
-
-    span.value, span.max-value {
-      color: #1768C4;
+    .status-container-aria-replacement {
+      border: 0;
+      clip-path: inset(50%);
+      height: 1px;
+      margin: -1px;
+      overflow: hidden;
+      padding: 0;
+      position: absolute;
+      white-space: nowrap;
+      width: 1px;
     }
 
-    span.delimiter {
-      text-align: center;
-      width: 1rem;
+    .status-container-visible-values {
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: row;
+      font-weight: bold;
+      justify-content: center;
+
+      span.value, span.max-value {
+        color: var(--h5p-theme-main-cta-base);
+      }
+
+      span.delimiter {
+        text-align: center;
+        width: var(--h5p-theme-spacing-s);
+      }
     }
   }
 }

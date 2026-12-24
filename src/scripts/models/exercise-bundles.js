@@ -27,7 +27,7 @@ export default class ExerciseBundles {
       onTimeoutWarning: () => {},
       onTimeout: () => {},
       onContinued: () => {},
-      onBundleInitialized: () => {}
+      onBundleInitialized: () => {},
     }, callbacks);
 
     this.exerciseBundles = [];
@@ -41,11 +41,12 @@ export default class ExerciseBundles {
         .find((bundle) => bundle.exerciseBundle.id === element.id)?.exerciseBundle ?? {};
 
       this.exerciseBundles[element.id] = new ExerciseBundle(
-        { ...element,
+        {
+          ...element,
           dictionary: this.params.dictionary,
           globals: this.params.globals,
           jukebox: this.params.jukebox,
-          previousState: previousState
+          previousState: previousState,
         },
         {
           onStateChanged: (state) => {
@@ -68,8 +69,8 @@ export default class ExerciseBundles {
           },
           onInitialized: (params) => {
             this.callbacks.onBundleInitialized(element.id, params);
-          }
-        }
+          },
+        },
       );
     });
 
@@ -87,35 +88,49 @@ export default class ExerciseBundles {
    * @param {string[]} subContentIds SubContentIds of instances to track.
    */
   trackAllXAPI(subContentIds = []) {
-    H5P.externalDispatcher.on('xAPI', (event) => {
-      if (subContentIds.length) {
-        // Only care about events from contents with these subContentIds
-        const queryString = event.getVerifiedStatementValue(['object', 'id']).split('?')[1];
-        const queryParams = new URLSearchParams(queryString);
-        const subContentId = queryParams.get('subContentId');
+    this.trackedSubContentIds = subContentIds;
+    this.handleXAPI = this.handleXAPI.bind(this);
+    H5P.externalDispatcher.on('xAPI', this.handleXAPI);
+  }
 
-        if (!subContentIds.includes(subContentId)) {
-          return;
-        }
+  /**
+   * Handle tracked xAPI events.
+   * @param {Event} event xAPI event.
+   */
+  handleXAPI(event) {
+    const subContentIds = this.trackedSubContentIds ?? [];
+
+    if (subContentIds.length) {
+      const eventObjectId = event.getVerifiedStatementValue(['object', 'id']);
+      if (!eventObjectId) {
+        return; // Make robust against malformed xAPI statements
       }
 
-      const score = event.getScore();
-      if (score === null) {
-        return; // Not relevant
-      }
+      const queryString = eventObjectId.split('?')[1];
+      const queryParams = new URLSearchParams(queryString);
+      const subContentId = queryParams.get('subContentId');
 
-      const maxScore = event.getMaxScore();
-      const success = event.getVerifiedStatementValue(['result', 'success']);
+      if (!subContentIds.includes(subContentId)) {
+        return; // Only care about events from contents with these subContentIds
+      }
+    }
 
-      if (score >= maxScore || success) {
-        this.params.jukebox.stopGroup('default');
-        this.params.jukebox.play('checkExerciseFullScore');
-      }
-      else {
-        this.params.jukebox.stopGroup('default');
-        this.params.jukebox.play('checkExerciseNotFullScore');
-      }
-    });
+    const score = event.getScore();
+    if (score === null) {
+      return; // Not relevant
+    }
+
+    const maxScore = event.getMaxScore();
+    const success = event.getVerifiedStatementValue(['result', 'success']);
+
+    if (score >= maxScore || success) {
+      this.params.jukebox.stopGroup('default');
+      this.params.jukebox.play('checkExerciseFullScore');
+    }
+    else {
+      this.params.jukebox.stopGroup('default');
+      this.params.jukebox.play('checkExerciseNotFullScore');
+    }
   }
 
   /**
@@ -146,7 +161,7 @@ export default class ExerciseBundles {
       .filter((exerciseBundle) => exerciseBundle.isReachable())
       .map((exerciseBundle) => {
         return {
-          exerciseBundle: exerciseBundle.getCurrentState()
+          exerciseBundle: exerciseBundle.getCurrentState(),
         };
       });
   }
@@ -201,7 +216,7 @@ export default class ExerciseBundles {
         return score;
       }
 
-      return score += exerciseBundle.getScore();
+      return score += exerciseBundle.getWeightedScore();
     }, 0);
   }
 
@@ -215,7 +230,7 @@ export default class ExerciseBundles {
         return score;
       }
 
-      return score += exerciseBundle.getMaxScore();
+      return score += exerciseBundle.getWeightedMaxScore();
     }, 0);
   }
 
@@ -264,5 +279,16 @@ export default class ExerciseBundles {
     }
 
     this.exerciseBundles[id].stop();
+  }
+
+  /**
+   * Destroy.
+   */
+  destroy() {
+    H5P.externalDispatcher.off('xAPI', this.handleXAPI);
+
+    Object.values(this.exerciseBundles).forEach((exerciseBundle) => {
+      exerciseBundle.destroy?.();
+    });
   }
 }

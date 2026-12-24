@@ -20,7 +20,7 @@ export default class Slider {
       ariaLabel: 'Slider',
       minValue: 0,
       value: 0,
-      maxValue: 100
+      maxValue: 100,
     }, params);
 
     this.callbacks = Util.extend({
@@ -28,7 +28,7 @@ export default class Slider {
       onSeeked: () => {},
       onEnded: () => {},
       onFocus: () => {},
-      onBlur: () => {}
+      onBlur: () => {},
     }, callbacks);
 
     this.dom = document.createElement('div');
@@ -118,12 +118,8 @@ export default class Slider {
     this.slider.value = Math.max(0, Math.min(value, this.params.maxValue));
     this.slider.setAttribute('aria-valuenow', value);
 
-    // eslint-disable-next-line no-magic-numbers
     const percentage = (value / this.params.maxValue) * 100;
-
-    this.slider.style.background = (!this.params.vertical) ?
-      `linear-gradient(to right, var(--color-primary-dark-80) ${percentage}%, var(--color-primary-15) ${percentage}%)` :
-      `linear-gradient(to top, var(--color-primary-dark-80) ${percentage}%, var(--color-primary-15) ${percentage}%)`;
+    this.slider.style.setProperty('--percentage', `${percentage}%`);
   }
 
   /**

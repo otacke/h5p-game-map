@@ -1,11 +1,12 @@
-import Util from '@services/util.js';
 import Path from '@components/map/path.js';
+import { FOG_TYPES, ROAMING_TYPES, STAGE_STATES } from '@services/constants.js';
+import Util from '@services/util.js';
 
 export default class Paths {
 
   constructor(params = {}) {
     this.params = Util.extend({
-      elements: {}
+      elements: {},
     }, params);
 
     this.paths = this.buildPaths(this.params.elements);
@@ -66,7 +67,7 @@ export default class Paths {
             index: pathsCreated.length,
             visuals: { ...this.params.visuals, ...customVisuals },
             visible: pathState?.visible,
-            ...(pathState?.state && { state: pathState?.state })
+            ...(pathState?.state && { state: pathState?.state }),
           }));
           pathsCreated.push(`${index}-${neighbor}`);
         }
@@ -85,17 +86,17 @@ export default class Paths {
       return {
         stageIds: path.getStageIds(),
         state: path.getState(),
-        visible: path.isVisible()
+        visible: path.isVisible(),
       };
     });
   }
 
   /**
-   * Update.
+   * Resize all paths.
    * @param {object} [params] Parameters.
    * @param {object} [params.mapSize] Map size.
    */
-  update(params = {}) {
+  resizeAll(params = {}) {
     this.paths.forEach((path) => {
       path.resize({ mapSize: params.mapSize });
     });
@@ -108,7 +109,7 @@ export default class Paths {
   updateReachability(reachableStageIds) {
     this.paths.forEach((path) => {
       path.setReachable(
-        reachableStageIds.some((id) => path.connectsTo(id))
+        reachableStageIds.some((id) => path.connectsTo(id)),
       );
     });
   }
@@ -121,7 +122,7 @@ export default class Paths {
   updateState(id, state) {
     const globalParams = this.params.globals.get('params');
 
-    if (globalParams.behaviour.map.roaming === 'free') {
+    if (globalParams.behaviour.map.roaming === ROAMING_TYPES.FREE) {
       return;
     }
 
@@ -131,18 +132,18 @@ export default class Paths {
     });
 
     if (
-      state === this.params.globals.get('states').open &&
+      state === STAGE_STATES.OPEN &&
       globalParams.visual.paths.displayPaths &&
-      globalParams.behaviour.map.fog !== '0'
+      globalParams.behaviour.map.fog !== FOG_TYPES.UNLOCKED
     ) {
       affectedPaths.forEach((path) => {
         path.show();
       });
     }
 
-    if (state === this.params.globals.get('states').cleared) {
+    if (state === STAGE_STATES.CLEARED) {
       affectedPaths.forEach((path) => {
-        path.setState('cleared');
+        path.setState(STAGE_STATES.CLEARED);
         path.show();
       });
     }

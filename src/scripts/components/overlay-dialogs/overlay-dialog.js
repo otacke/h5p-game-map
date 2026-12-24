@@ -23,7 +23,7 @@ export default class OverlayDialog {
     this.callbacks = Util.extend({
       onClosed: () => {},
       onOpenAnimationEnded: () => {},
-      onCloseAnimationEnded: () => {}
+      onCloseAnimationEnded: () => {},
     }, callbacks);
 
     this.handleOpenAnimationEnded = this.handleOpenAnimationEnded.bind(this);
@@ -44,7 +44,7 @@ export default class OverlayDialog {
     // Container for H5P content, can be CSS-transformed
     this.contentContainer = document.createElement('div');
     this.contentContainer.classList.add(
-      'h5p-game-map-overlay-dialog-content-container'
+      'h5p-game-map-overlay-dialog-content-container',
     );
     this.contentContainer.classList.add('transparent');
     this.contentContainer.classList.add('offscreen');
@@ -58,7 +58,7 @@ export default class OverlayDialog {
     this.buttonClose = document.createElement('button');
     this.buttonClose.classList.add('h5p-game-map-overlay-dialog-button-close');
     this.buttonClose.setAttribute(
-      'aria-label', this.params.dictionary.get('a11y.close')
+      'aria-label', this.params.dictionary.get('a11y.close'),
     );
     this.buttonClose.addEventListener('click', () => {
       this.callbacks.onClosed();
@@ -74,6 +74,18 @@ export default class OverlayDialog {
     this.headlineText.classList.add('h5p-game-map-overlay-dialog-headline-text');
     headline.append(this.headlineText);
 
+    this.infoIcon = document.createElement('button');
+    this.infoIcon.classList.add('h5p-game-map-overlay-dialog-headline-info-icon', 'display-none');
+    this.infoIcon.setAttribute('aria-label', this.params.dictionary.get('a11y.showStageInfo'));
+    this.infoIcon.addEventListener('click', () => {
+      this.toggleInfoVisibility();
+    });
+    headline.append(this.infoIcon);
+
+    this.infoContent = document.createElement('div');
+    this.infoContent.classList.add('h5p-game-map-overlay-dialog-headline-info-content', 'display-none');
+    this.content.append(this.infoContent);
+
     this.timerDisplay = new TimerDisplay();
     headline.append(this.timerDisplay.getDOM());
 
@@ -85,7 +97,7 @@ export default class OverlayDialog {
     this.focusTrap = new FocusTrap({
       trapElement: this.dom,
       closeElement: this.buttonClose,
-      fallbackContainer: this.content
+      fallbackContainer: this.content,
     });
   }
 
@@ -121,7 +133,7 @@ export default class OverlayDialog {
       }
       else {
         this.contentContainer.addEventListener(
-          'animationend', this.handleOpenAnimationEnded
+          'animationend', this.handleOpenAnimationEnded,
         );
       }
 
@@ -149,6 +161,7 @@ export default class OverlayDialog {
   hide(params = {}, callback) {
     document.removeEventListener('click', this.handleGlobalClick);
     document.removeEventListener('keydown', this.handleKeyDown);
+    this.toggleInfoVisibility(false);
 
     if (params.animate) {
       this.dom.classList.add('transparent');
@@ -203,8 +216,45 @@ export default class OverlayDialog {
       'aria-label',
       this.params.dictionary
         .get('a11y.exerciseLabel')
-        .replace(/@stagelabel/, text)
+        .replace(/@stagelabel/, text),
     );
+  }
+
+  /**
+   * Set info text.
+   * @param {HTMLElement} html Info text to set, can contain HTML.
+   */
+  setInfo(html) {
+    if (!(html instanceof HTMLElement)) {
+      this.infoIcon.classList.add('display-none');
+      this.infoIcon.setAttribute('aria-label', this.params.dictionary.get('a11y.showStageInfo'));
+      this.toggleInfoVisibility(false);
+      this.infoContent.innerText = '';
+      return;
+    }
+
+    this.infoIcon.classList.remove('display-none');
+    this.infoContent.innerText = '';
+    this.infoContent.append(html);
+  }
+
+  /**
+   * Toggle info visibility.
+   * @param {boolean} visible If true, show info. If false, hide info. If undefined, toggle visibility.
+   */
+  toggleInfoVisibility(visible) {
+    if (typeof visible === 'undefined') {
+      visible = this.infoContent.classList.contains('display-none');
+    }
+    this.infoContent.classList.toggle('display-none', !visible);
+    if (visible) {
+      this.infoIcon.setAttribute('aria-label', this.params.dictionary.get('a11y.hideStageInfo'));
+    }
+    else {
+      this.infoIcon.setAttribute('aria-label', this.params.dictionary.get('a11y.showStageInfo'));
+    }
+
+    this.params.globals.get('resize')();
   }
 
   /**
@@ -254,7 +304,7 @@ export default class OverlayDialog {
    */
   handleOpenAnimationEnded() {
     this.contentContainer.removeEventListener(
-      'animationend', this.handleOpenAnimationEnded
+      'animationend', this.handleOpenAnimationEnded,
     );
 
     this.callbacks.onOpenAnimationEnded();
@@ -265,7 +315,7 @@ export default class OverlayDialog {
    */
   handleCloseAnimationEnded() {
     this.contentContainer.removeEventListener(
-      'animationend', this.handleCloseAnimationEnded
+      'animationend', this.handleCloseAnimationEnded,
     );
 
     this.contentContainer.classList.add('transparent');
@@ -300,5 +350,15 @@ export default class OverlayDialog {
       event.preventDefault();
       this.callbacks.onClosed();
     }
+  }
+
+  /**
+   * Destroy.
+   */
+  destroy() {
+    // Remove listeners on document in case the dialog is torn down while open.
+    document.removeEventListener('click', this.handleGlobalClick);
+    document.removeEventListener('keydown', this.handleKeyDown);
+    this.focusTrap.deactivate();
   }
 }

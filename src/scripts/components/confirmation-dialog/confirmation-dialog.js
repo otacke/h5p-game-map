@@ -52,7 +52,7 @@ export default class ConfirmationDialog {
 
     callbacks = Util.extend({
       onConfirmed: () => {},
-      onCanceled: () => {}
+      onCanceled: () => {},
     }, callbacks);
 
     // Clean up old dialog
@@ -65,7 +65,7 @@ export default class ConfirmationDialog {
       }
     }
 
-    this.dialog = new H5P.ConfirmationDialog(params);
+    this.dialog = new H5P.ConfirmationDialog({ ...params, theme: true });
     this.dialog.once('confirmed', () => {
       this.dialog.off('canceled');
       this.isShowing = false;
@@ -102,5 +102,16 @@ export default class ConfirmationDialog {
 
     this.dialog.hide();
     this.isShowing = false;
+  }
+
+  /**
+   * Destroy, hiding the dialog and detaching its listeners.
+   */
+  destroy() {
+    this.hide();
+
+    this.dialog?.off('confirmed');
+    this.dialog?.off('canceled');
+    this.dialog = null;
   }
 }

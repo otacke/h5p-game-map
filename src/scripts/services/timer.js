@@ -1,3 +1,4 @@
+import { MS_IN_S } from '@services/constants.js';
 import Util from '@services/util.js';
 
 /**
@@ -9,7 +10,7 @@ import Util from '@services/util.js';
 export const TIMER_STATES = {
   ENDED: 0,
   PLAYING: 1,
-  PAUSED: 2
+  PAUSED: 2,
 };
 
 /**
@@ -19,14 +20,11 @@ export const TIMER_STATES = {
  */
 export const TIMER_MODES = {
   FORWARD: 1,
-  BACKWARD: -1
+  BACKWARD: -1,
 };
 
 /** @constant {number} DEFAULT_INTERVAL_MS Default interval in milliseconds */
 const DEFAULT_INTERVAL_MS = 1000;
-
-/** @constant {number} MS_IN_S Milliseconds in a second */
-const MS_IN_S = 1000;
 
 /** @constant {number} MINIMUM_INTERVAL_MS Minimum interval in milliseconds */
 const MINIMUM_INTERVAL_MS = 50;
@@ -46,13 +44,13 @@ export default class Timer {
   constructor(params = {}, callbacks = {}) {
     this.params = Util.extend({
       mode: 'timer',
-      interval: DEFAULT_INTERVAL_MS
+      interval: DEFAULT_INTERVAL_MS,
     }, params);
 
     this.callbacks = Util.extend({
       onStateChanged: () => {},
       onExpired: () => {},
-      onTick: () => {}
+      onTick: () => {},
     }, callbacks);
 
     this.mode = (this.params.mode === 'stopwatch') ?
@@ -206,5 +204,58 @@ export default class Timer {
       .split('T')[1]
       .split('.')[0]
       .replace(/^[0:]+/, '') || '0';
+  }
+
+  /**
+   * Convert time in seconds to human readable time.
+   * @param {number} timeS Time in seconds.
+   * @param {object} [options] Options.
+   * @returns {string} Human readable time.
+   */
+  static toHumanTime(timeS, options = {}) {
+    options = Util.extend({
+      timeLabels: {
+        hours: 'hours',
+        hour: 'hour',
+        minutes: 'minutes',
+        minute: 'minute',
+        seconds: 'seconds',
+        second: 'second',
+      },
+    }, options);
+
+    if (typeof timeS !== 'number') {
+      return '';
+    }
+
+    const timecode = Timer.toTimecode(timeS);
+    const segments = timecode.split(':');
+
+    const humanTimeSegments = [];
+    // eslint-disable-next-line no-magic-numbers
+    if (segments.length > 2) {
+      const hoursValue = parseInt(segments[0]);
+      const hoursLabel = (hoursValue === 1) ?
+        options.timeLabels.hour :
+        options.timeLabels.hours;
+      humanTimeSegments.push(`${hoursValue} ${hoursLabel}`);
+    }
+
+    if (segments.length > 1) {
+      // eslint-disable-next-line no-magic-numbers
+      const minutesValue = parseInt(segments[segments.length - 2]);
+      const minutesLabel = (minutesValue === 1) ?
+        options.timeLabels.minute :
+        options.timeLabels.minutes;
+      humanTimeSegments.push(`${minutesValue} ${minutesLabel}`);
+    }
+
+    const secondsValue = parseInt(segments[segments.length - 1]);
+    const secondsLabel = (secondsValue === 1) ?
+      options.timeLabels.second :
+      options.timeLabels.seconds;
+    humanTimeSegments.push(`${secondsValue} ${secondsLabel}`);
+
+    return humanTimeSegments.join(', ');
   }
 }

@@ -28,13 +28,16 @@ export default class XAPI {
       xAPIEvent.getVerifiedStatementValue(['object', 'definition']),
       this.getXAPIDefinition());
 
+    const maxScore = this.getMaxScore(); // Question Type Contract mixin
+    const score = Math.min(this.getScore(), maxScore); // Question Type Contract mixin
+
     if (verb === 'completed' || verb === 'answered') {
       xAPIEvent.setScoredResult(
-        this.getScore(), // Question Type Contract mixin
-        this.getMaxScore(), // Question Type Contract mixin
+        score,
+        maxScore,
         this,
         true,
-        this.getScore() === this.getMaxScore()
+        score === maxScore,
       );
     }
 
@@ -71,7 +74,7 @@ export default class XAPI {
   getTitle() {
     // H5P Core function: createTitle
     return H5P.createTitle(
-      this.extras?.metadata?.title || XAPI_DEFAULT_DESCRIPTION
+      this.extras?.metadata?.title || XAPI_DEFAULT_DESCRIPTION,
     );
   }
 
